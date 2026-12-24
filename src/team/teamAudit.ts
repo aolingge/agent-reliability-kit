@@ -191,7 +191,11 @@ function readHistory(historyDir: string): HistoryItem[] {
 
 function readHistoryFile(file: string): HistoryItem | null {
   try {
-    return toHistoryItem(JSON.parse(fs.readFileSync(file, "utf8")) as Report);
+    const item = toHistoryItem(JSON.parse(fs.readFileSync(file, "utf8")) as Report);
+    if (typeof item.generatedAt !== "string" || !Number.isFinite(Date.parse(item.generatedAt))) return null;
+    if (!Number.isFinite(item.score) || item.score < 0 || item.score > 100) return null;
+    if (![item.critical, item.high].every((count) => Number.isInteger(count) && count >= 0)) return null;
+    return item;
   } catch {
     return null;
   }
