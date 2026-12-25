@@ -72,8 +72,7 @@ export function runTeamAudit(options: TeamAuditOptions): TeamAuditReport {
   fs.mkdirSync(outDir, { recursive: true });
   const historyDir = path.join(outDir, "history");
   fs.mkdirSync(historyDir, { recursive: true });
-  const historyFile = path.join(historyDir, `${safeTimestamp(report.generatedAt)}.json`);
-  fs.writeFileSync(historyFile, JSON.stringify(report, null, 2), "utf8");
+  writeHistorySnapshot(historyDir, report);
 
   const current = toHistoryItem(report);
   const history = readHistory(historyDir);
@@ -176,6 +175,23 @@ function readPolicy(policyPath: string): TeamPolicy {
     };
   } catch {
     return DEFAULT_POLICY;
+  }
+}
+
+function writeHistorySnapshot(historyDir: string, report: Report): void {
+  const stem = safeTimestamp(report.generatedAt);
+  const contents = JSON.stringify(report, null, 2);
+  // Preserve the original timestamp filename unless another audit already used it.
+  // Exclusive creation avoids the race between checking a name and opening it.
+  for (let index = 0; ; index++) {
+    const suffix = index === 0 ? "" : `-${index}`;
+    const file = path.join(historyDir, `${stem}${suffix}.json`);
+    try {
+      fs.writeFileSync(file, contents, { encoding: "utf8", flag: "wx" });
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
   }
 }
 

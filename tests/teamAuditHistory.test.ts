@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { runTeamAudit } from "../src/team/teamAudit.js";
 
 it("keeps usable history when earlier reports have missing or invalid fields", ({ onTestFinished }) => {
@@ -31,4 +31,30 @@ it("keeps usable history when earlier reports have missing or invalid fields", (
     audit.current
   ]);
   expect(fs.existsSync(path.join(historyDir, "c-missing-date.json"))).toBe(true);
+});
+
+it("preserves each history snapshot when audits share a millisecond and output directory", ({ onTestFinished }) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "ark-history-collision-"));
+  onTestFinished(() => fs.rmSync(temp, { recursive: true, force: true }));
+  vi.useFakeTimers({ toFake: ["Date"] });
+  onTestFinished(() => vi.useRealTimers());
+  vi.setSystemTime(new Date("2025-01-02T03:04:05.006Z"));
+
+  const outDir = path.join(temp, "audit");
+  const historyDir = path.join(outDir, "history");
+  const roots = ["first", "second", "third"].map((name) => path.join(temp, name));
+  for (const root of roots) fs.mkdirSync(root);
+
+  runTeamAudit({ root: roots[0], outDir });
+  const firstPath = path.join(historyDir, "2025-01-02T03-04-05-006Z.json");
+  const firstBytes = fs.readFileSync(firstPath);
+  runTeamAudit({ root: roots[1], outDir });
+  const last = runTeamAudit({ root: roots[2], outDir });
+
+  const files = fs.readdirSync(historyDir).filter((file) => file.endsWith(".json"));
+  expect(files).toHaveLength(3);
+  expect(fs.readFileSync(firstPath)).toEqual(firstBytes);
+  expect(files.map((file) => JSON.parse(fs.readFileSync(path.join(historyDir, file), "utf8")).root).sort())
+    .toEqual([...roots].sort());
+  expect(last.history).toHaveLength(3);
 });
