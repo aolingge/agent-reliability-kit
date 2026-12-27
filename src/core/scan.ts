@@ -81,7 +81,8 @@ function isIgnored(relativePath: string, patterns: string[]): boolean {
   return patterns.some((pattern) => {
     const normalized = pattern.replaceAll("\\", "/");
     if (normalized.endsWith("/**")) {
-      return relativePath.startsWith(normalized.slice(0, -3));
+      const directory = normalized.slice(0, -3);
+      return directory === "" || relativePath.startsWith(`${directory}/`);
     }
     if (normalized.includes("*")) {
       const escaped = normalized.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*");
